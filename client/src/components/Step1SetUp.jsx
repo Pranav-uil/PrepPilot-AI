@@ -11,8 +11,11 @@ import {
 import { useState } from 'react';
 import axios from 'axios';
 import { serverUrl } from '../App';
+import { useDispatch, useSelector } from 'react-redux';
+import { setUserdata } from '../redux/userSlice';
 function Step1SetUp({onStart}) {
-
+const {userData} = useSelector((state) => state.user);
+const dispatch = useDispatch ()
   const [role, setRole] = useState("");
     const [experience, setExperience] = useState("");
     const [mode, setMode] = useState("Technical");
@@ -53,6 +56,24 @@ function Step1SetUp({onStart}) {
             setAnalyzing(false);
       }
     }
+
+    const handleStart = async () => {
+      setLoading(true)
+      try {
+    const result = await axios.post(serverUrl + "/api/interview/generate-questions" , {role, experience, mode , resumeText, projects, skills } , {withCredentials:true}) 
+      console.log(result.data)
+      if(userData){
+      dispatch(setUserdata({...userData , credits:result.data.creditsLeft}))
+      }
+      setLoading(false)
+      // calling onStart function
+         onStart(result.data)
+      } catch (error) {
+        console.log(error)
+            setLoading(false)
+         
+      }
+    }
   return (
     <motion.div 
        initial={{ opacity: 0 }}
@@ -86,7 +107,7 @@ function Step1SetUp({onStart}) {
                       icon: <FaMicrophoneAlt className="text-green-600 text-xl" />,
                       text: "Smart Voice Interview",
                   },
-                  {
+                  { 
                       icon: <FaChartLine className="text-green-600 text-xl" />,
                       text: "Performance Analytics",
                   },
@@ -165,7 +186,7 @@ function Step1SetUp({onStart}) {
     <motion.button
         whileHover={{ scale: 1.04 }}
          onClick={(e) => {
-        e.stopPropagation();
+          e.stopPropagation();
         handleUploadResume()
     }}
        className='mt-4 bg-gray-900 text-white px-5 py-2 rounded-lg hover:bg-gray-800 transition'>
@@ -173,13 +194,52 @@ function Step1SetUp({onStart}) {
         </motion.button>)}
         </motion.div>
       )}
+         
+         {analysisDone && (
+         <motion.div 
+         initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        className='bg-gray-50 border border-gray-200 rounded-xl p-5 space-y-4'>
+       <h3 className='text-lg font-semibold text-gray-800'>
+          Resume Analysis Result</h3>
+
+    {projects.length > 0 && (
+  <div>
+      <p className='font-medium text-gray-700 mb-1'>
+          Projects:</p>
+
+      <ul className='list-disc list-inside text-gray-600 space-y-1'>
+        {projects.map((p, i) => (
+            <li key={i}>{p}</li>
+             ))}
+    </ul>
+          </div>
+      )}
+
+    {skills.length > 0 && (
+      <div>
+    <p className='font-medium text-gray-700 mb-1'>
+        Skills:</p>
+
+    <div className='flex flex-wrap gap-2'>
+    {skills.map((s, i) => (
+        <span key={i} className='bg-green-100 text-green-700 px-3 py-1 rounded-full text-sm'>{s}</span>
+        ))}
+    </div>
+      </div>
+  )}
+         </motion.div>
+         )}
+
             
             <motion.button  
-             disabled={!role || !experience}
+             onClick={handleStart}
+            //  This code is used to disable a button based on three conditions.
+             disabled={!role || !experience || loading}
               whileHover={{ scale: 1.03 }}
               whileTap={{ scale: 0.95 }}
             className='w-full disabled:bg-gray-600 bg-green-600 hover:bg-green-700 text-white py-3 rounded-full text-lg font-semibold transition duration-300 shadow-md'>
-             Start Interview
+            {loading ? "Starting...":"Start Interview"}
             </motion.button>
 
          </div>
@@ -193,3 +253,10 @@ function Step1SetUp({onStart}) {
 }
 
 export default Step1SetUp 
+
+
+// React needs to identify which items were removed, added, or changed.
+// With unique keys, React can identify each item reliably and update the DOM efficiently.
+// Without keys, React has less information to match old and new list items. This can lead to inefficient updates or incorrect UI behavior in certain cases, especially with components that maintain their own state.
+// Remember
+// If you don't use key in React lists, your application will still run, but React will show a warning in the console.

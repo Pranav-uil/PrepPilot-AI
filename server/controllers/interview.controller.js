@@ -3,14 +3,15 @@ import fs from "fs"
 // pdfjsLib = Understands the PDF's structure so you can access its pages and extract text.
 import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
 import { askAi } from "../services/openRouter.services.js";
-import  {upload}  from "../middlewares/multer.js";
+import User from "../models/user.model.js";
+import Interview from "../models/interview.model.js";
 export const analyzeResume = async (req, res) => {
     try {
          if (!req.file) {
       return res.status(400).json({ message: "Resume required" });
     }
 
-    const filepath = req.file.path
+    const filepath = req.file.path  
 
   // change resueme  or (file) into binary data
     const fileBuffer = await fs.promises.readFile(filepath)
@@ -62,10 +63,16 @@ let resumeText = ""; // it store extracted text from each page of  resume
         }
         ];
         const aiResponse = await askAi(messages)
+
+          //AI is returning Markdown code fences (```json) along with the JSON response, and JSON.parse() cannot directly parse Markdown formatting.
+    let cleanedResponse = aiResponse
+    .replace(/```json/gi, "")
+    .replace(/```/g, "")
+    .trim();
         // AI return string containing json text 
         // .parsed convert that json string into javascript object 
         // JSON.parse(jsonString) →  convert JSON string to JavaScript object.
-          const parsed = JSON.parse(aiResponse);
+          const parsed = JSON.parse(cleanedResponse);
           fs.unlinkSync(filepath) // file will be delete from public folder
         
 
@@ -85,7 +92,331 @@ let resumeText = ""; // it store extracted text from each page of  resume
     }
    return res.status(500).json({ message: error.message });
     }
+};
+
+
+export const generateQuestion = async (req, res) => {
+  try {
+    // In simple words, when your frontend sends data to the backend, you can access that data using req.body.
+  let { role, experience, mode, resumeText, projects, skills } = req.body
+
+    role = role?.trim();
+    experience = experience?.trim();  
+    mode = mode?.trim();
+
+     if (!role || !experience || !mode) {
+      return res.status(400).json({ message: "Role, Experience and Mode are required." })
+    }
+// req.userId means the ID of the currently logged-in user, stored inside the Express request object.
+     const user = await User.findById(req.userId)
+
+    if (!user) {
+      return res.status(404).json({
+        message: "User not found."
+      });
+    }
+
+    if (user.credits < 50) {
+      return res.status(400).json({
+        message: "Not enough credits. Minimum 50 required."
+      });
+    }
+    
+    // Array.isArray(projects) is a JavaScript method used to check whether projects is an array or not.
+    const projectText = Array.isArray(projects) && projects.length
+      ? projects.join(", ")
+      : "None";
+
+    const skillsText = Array.isArray(skills) && skills.length
+      ? skills.join(", ")
+      : "None";
+
+    const safeResume = resumeText?.trim() || "None";
+
+     const userPrompt = `
+    Role:${role}
+    Experience:${experience}
+    InterviewMode:${mode}
+    Projects:${projectText}
+    Skills:${skillsText},
+    Resume:${safeResume}
+    `;
+
+     if (!userPrompt.trim()) {
+      return res.status(400).json({
+        message: "Prompt content is empty."
+      });
+    }
+
+
+    const messages = [
+
+      {
+        role: "system",
+        content: `
+You are a real human interviewer conducting a professional interview.
+
+Speak in simple, natural English as if you are directly talking to the candidate.
+
+Generate exactly 5 interview questions.
+
+Strict Rules:
+- Each question must contain between 15 and 25 words.
+- Each question must be a single complete sentence.
+- Do NOT number them.
+- Do NOT add explanations.
+- Do NOT add extra text before or after.
+- One question per line only.
+- Keep language simple and conversational.
+- Questions must feel practical and realistic.
+
+Difficulty progression:
+Question 1 → easy  
+Question 2 → easy  
+Question 3 → medium  
+Question 4 → medium  
+Question 5 → hard  
+
+Make questions based on the candidate's role, experience,interviewMode, projects, skills, and resume details.
+`
+      }
+      ,
+      {
+        role: "user",
+        content: userPrompt
+      }
+    ];
+
+    const aiResponse = await askAi(messages)
+       if (!aiResponse || !aiResponse.trim()) {
+           
+      return res.status(500).json({
+        message: "AI returned empty response."
+      });
+
+    }
+// aiResponse.split("\n") is a JavaScript method used to break a string into an array of smaller strings wherever a newline (\n) occurs.
+// questionsArray contains at most 5 non-empty, cleaned questions.
+        const questionsArray = aiResponse
+      .split("\n")
+      .map(q => q.trim())
+      .filter(q => q.length > 0)
+      .slice(0, 5);
+
+        if (questionsArray.length === 0) {
+      
+      return res.status(500).json({
+        message: "AI failed to generate questions."
+      });
+    }
+
+       user.credits -= 50;
+       // This saves the updated user document to MongoDB.
+    await user.save();
+    //  interview : Stores the newly created interview document returned by MongoDB.
+    // Interview.create() is a Mongoose method used to create a new interview document and save it in MongoDB.
+     const interview = await Interview.create({
+      userId: user._id,
+      role,
+      experience,
+      mode,
+      resumeText: safeResume,
+      questions: questionsArray.map((q, index) => ({
+        question: q,
+        difficulty: ["easy", "easy", "medium", "medium", "hard"][index],
+        timeLimit: [60, 60, 90, 90, 120][index],
+      }))
+    })
+
+     res.json({
+      interviewId: interview._id,
+      creditsLeft: user.credits,
+      userName: user.name,
+      questions: interview.questions
+    });
+
+
+} catch (error) {
+    return res.status(500).json({message:`failed to create interview ${error}`})
+  }
 }
+
+export const submitAnswer = async (req, res) => {
+  try {
+    const { interviewId, questionIndex, answer, timeTaken } = req.body
+
+    const interview = await Interview.findById(interviewId)
+     const question = interview.questions[questionIndex]
+
+     // If no answer
+    if (!answer) {
+      question.score = 0;
+      question.feedback = "You did not submit an answer.";
+      question.answer = "";
+
+      await interview.save();
+
+      return res.json({
+        feedback: question.feedback
+      });
+    }
+
+    // If time exceeded
+    if (timeTaken > question.timeLimit) {
+      question.score = 0;
+      question.feedback = "Time limit exceeded. Answer not evaluated.";
+      question.answer = answer;
+
+      await interview.save();
+
+      return res.json({
+        feedback: question.feedback
+      });
+    }
+
+    const messages = [
+      {
+        role: "system",
+        content: `
+You are a professional human interviewer evaluating a candidate's answer in a real interview.
+
+Evaluate naturally and fairly, like a real person would.
+
+Score the answer in these areas (0 to 10):
+
+1. Confidence - Does the answer sound clear, confident, and well-presented?
+2. Communication - Is the language simple, clear, and easy to understand?
+3. Correctness - Is the answer accurate, relevant, and complete?
+
+Rules:
+- Be realistic and unbiased.
+- Do not give random high scores.
+- If the answer is weak, score low.
+- If the answer is strong and detailed, score high.
+- Consider clarity, structure, and relevance.
+
+Calculate:
+finalScore = average of confidence, communication, and correctness (rounded to nearest whole number).
+
+Feedback Rules:
+- Write natural human feedback.
+- 10 to 15 words only.
+- Sound like real interview feedback.
+- Can suggest improvement if needed.
+- Do NOT repeat the question.
+- Do NOT explain scoring.
+- Keep tone professional and honest.
+
+Return ONLY valid JSON in this format:
+
+{
+  "confidence": number,
+  "communication": number,
+  "correctness": number,
+  "finalScore": number,
+  "feedback": "short human feedback"
+}
+`
+      }
+      ,
+      {
+        role: "user",
+        content: `
+Question: ${question.question}
+Answer: ${answer}
+`
+      }
+    ];
+
+    const aiResponse = await askAi(messages)
+    let cleanedResponse = aiResponse
+    .replace(/```json/gi, "")
+    .replace(/```/g, "")
+    .trim();
+    
+        const parsed = JSON.parse(cleanedResponse);
+
+          question.answer = answer;
+    question.confidence = parsed.confidence;
+    question.communication = parsed.communication;
+    question.correctness = parsed.correctness;
+    question.score = parsed.finalScore;
+    question.feedback = parsed.feedback;
+    await interview.save();
+
+      return res.status(200).json({feedback :parsed.feedback})
+
+  } catch (error) {
+    return res.status(500).json({message:`failed to submit answer ${error}`})
+  }
+}
+
+
+export const finishInterview = async (req, res) => {
+  try {
+    // Destructuring simply picks the properties you need and stores them in separate variables.
+        const {interviewId} = req.body //   This is called object destructuring, it is  similar to const interviewId = req.body.interviewId;
+        
+    const interview = await Interview.findById(interviewId)
+    if(!interview){
+      return res.status(400).json({message:"failed to find Interview"})
+    }
+
+    const totalQuestions = interview.questions.length;
+
+    let totalScore = 0;
+    let totalConfidence = 0;
+    let totalCommunication = 0;
+    let totalCorrectness = 0;
+
+    interview.questions.forEach((q) => {
+      totalScore += q.score || 0;
+      totalConfidence += q.confidence || 0;
+      totalCommunication += q.communication || 0;
+      totalCorrectness += q.correctness || 0;
+    });
+
+    const finalScore = totalQuestions
+      ? totalScore / totalQuestions
+      : 0;
+
+    const avgConfidence = totalQuestions
+      ? totalConfidence / totalQuestions
+      : 0;
+
+    const avgCommunication = totalQuestions
+      ? totalCommunication / totalQuestions
+      : 0;
+
+    const avgCorrectness = totalQuestions
+      ? totalCorrectness / totalQuestions
+      : 0;
+
+    interview.finalScore = finalScore;
+    interview.status = "completed";
+await interview.save();
+
+return res.status(200).json({
+  // .toFixed(1) is a JavaScript method used to format a number to 1 digit after the decimal point.
+       finalScore: Number(finalScore.toFixed(1)),
+      confidence: Number(avgConfidence.toFixed(1)),
+      communication: Number(avgCommunication.toFixed(1)),
+      correctness: Number(avgCorrectness.toFixed(1)),
+      questionWiseScore: interview.questions.map((q) => ({
+        question: q.question,
+        score: q.score || 0,
+        feedback: q.feedback || "",
+        confidence: q.confidence || 0,
+        communication: q.communication || 0,
+        correctness: q.correctness || 0,
+      })),
+    })
+  } catch (error) {
+     return res.status(500).json({message:`failed to finish Interview ${error}`})
+  }
+}
+
+
 
 
 

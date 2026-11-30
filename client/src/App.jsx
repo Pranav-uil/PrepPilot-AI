@@ -23,7 +23,7 @@ function App() {
     }
 
     getUser()
-  }, [dispatch])
+  }, [dispatch]) 
   return (
     <Routes>
       <Route path='/' element={<Home />} />
