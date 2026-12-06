@@ -2,7 +2,7 @@ import React from 'react'
 import { useState } from 'react'
 import Step1SetUp from '../components/Step1SetUp'
 import Step2Interview from '../components/Step2Interview'
-import Step3Report from '../components/Step3Report'
+import Step3Report from '../components/Step3Report' 
 
 // Yes! InterviewPage is the parent component of all three components: Step1SetUp, Step2Interview, and Step3Report.
 //Because InterviewPage renders all three components inside its JSX.

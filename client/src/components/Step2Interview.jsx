@@ -33,6 +33,7 @@ function Step2Interview({interviewData, onFinish}) {
   const [voiceGender, setVoiceGender] = useState("female");
   const [subtitle, setSubtitle] = useState("");
  const videoRef = useRef(null);
+ const isRecognizingRef = useRef(false); // gp
 const currentQuestion = questions[currentIndex];
 
 useEffect(() => {
@@ -237,13 +238,32 @@ if(isMicOn) {
     recognition.interimResults = false;
 
     //This function executes whenever speech recognition produces a result.
-    recognition.onresult = (event) => {
-      //event.results: Contains an array of recognized speech results.
-      const transcript =
-        event.results[event.results.length - 1][0].transcript;
-// Appends the newly recognized text to the previous answer.
-      setAnswer((prev) => prev + " " + transcript);
-    };
+//     recognition.onresult = (event) => {
+//       //event.results: Contains an array of recognized speech results.
+//       const transcript =
+//         event.results[event.results.length - 1][0].transcript;
+// // Appends the newly recognized text to the previous answer.
+//       setAnswer((prev) => prev + " " + transcript);
+//     };
+
+ //This function executes whenever speech recognition produces a result.
+recognition.onresult = (event) => {            
+  let transcript = "";
+//This code is used to extract only newly received, finalized speech from the browser's recognition results.
+  for (let i = event.resultIndex; i < event.results.length; i++) {
+    if (event.results[i].isFinal) {
+      transcript += event.results[i][0].transcript + " ";
+    }
+  }
+
+  if (transcript.trim()) {
+    setAnswer(prev => (prev + " " + transcript).trim());
+  }
+//This code tells your application that Speech Recognition has stopped, so it should update its status.
+  recognition.onend = () => {
+  isRecognizingRef.current = false;
+};
+};
 //Stores the recognition object inside a React ref.
     recognitionRef.current = recognition;
 
@@ -251,25 +271,48 @@ if(isMicOn) {
 
 
 
-   const startMic = () => {
-    //Because you don't want the AI's own voice to be captured as the candidate's answer. so (!isAIPlaying)
-    if (recognitionRef.current && !isAIPlaying) {
-      try {
-         //start the microphone's speech recognition process.
-        recognitionRef.current.start();
-      } catch (error){ 
-          console.error("Microphone error:", error);
-      }
-    }
-  };
+  //  const startMic = () => {
+  //   //Because you don't want the AI's own voice to be captured as the candidate's answer. so (!isAIPlaying)
+  //   if (recognitionRef.current && !isAIPlaying) {
+  //     try {
+  //        //start the microphone's speech recognition process.
+  //       recognitionRef.current.start();
+  //     } catch (error){ 
+  //         console.error("Microphone error:", error);
+  //     }
+  //   }
+  // };
 
-  const stopMic = () => {
-    //Prevents accessing a missing recognition object.
-    if (recognitionRef.current) {
-      //Stops the microphone's speech recognition process.
-      recognitionRef.current.stop();
+  // const stopMic = () => {
+  //   //Prevents accessing a missing recognition object.
+  //   if (recognitionRef.current) {
+  //     //Stops the microphone's speech recognition process.
+  //     recognitionRef.current.stop();
+  //   }
+  // };
+
+  const startMic = () => {
+    //Because you don't want the AI's own voice to be captured as the candidate's answer. so (!isAIPlaying)
+  if (recognitionRef.current && !isAIPlaying && !isRecognizingRef.current) {
+    try {
+      //start the microphone's speech recognition process.
+      recognitionRef.current.start();
+      isRecognizingRef.current = true;
+    } catch (error) {
+      console.error("Microphone error:", error);
     }
-  };
+  }
+};
+
+const stopMic = () => {
+  //Prevents accessing a missing recognition object.
+  if (recognitionRef.current && isRecognizingRef.current) {
+    recognitionRef.current.stop();
+    isRecognizingRef.current = false;
+  }
+};
+
+
   const toggleMic = () => {
     if (isMicOn) {
       stopMic();
