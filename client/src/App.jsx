@@ -10,7 +10,8 @@ import InterviewPage from './pages/InterviewPage'
 import InterviewHistory from './pages/InterviewHistory'
 import Pricing from './pages/Pricing'
 import InterviewReport from './pages/InterviewReport'
-export const serverUrl = "https://preppilot-ai-mdp7.onrender.com"
+export const serverUrl =  "http://localhost:5173"
+    
 function App() {
   const dispatch = useDispatch()
   useEffect (() => {
