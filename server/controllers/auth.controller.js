@@ -14,8 +14,11 @@ export const googleAuth = async (req, res) => {
        // res.cookie() in Express.js is used to send a cookie from the backend to the user's browser.
        res.cookie("token", token, {
         httpOnly:true,
+        // secure: true → Browser sends the cookie only over HTTPS mot HTTP.  Because HTTPS encrypts communication between the browser and server, reducing the risk of cookie theft during transmission.
         secure:true,
-        sameSite:"strict",
+        // If your frontend and backend are deployed on different sites (cross-site), you generally need: sameSite: "none"
+        sameSite:"none",
+        // It defines how long a cookie will remain valid in the browser before it expires. JavaScript cookie maxAge is measured in milliseconds.
         maxAge:7*24*60*60*1000
        })
 

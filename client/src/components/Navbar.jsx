@@ -44,7 +44,7 @@ className='w-full max-w-6xl bg-white rounded-[24px] shadow-sm border border-gray
         <BsRobot size={18}/>
 
     </div>
-    <h1 className='font-semibold hidden md:block text-lg'>PrePilot.AI</h1>
+    <h1 className='font-semibold hidden md:block text-lg'>PrepPilot.AI</h1>
 </div>
 <div className='flex items-center gap-6  relative'>
     <div className='relative'>
