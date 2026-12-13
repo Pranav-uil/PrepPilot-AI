@@ -10,7 +10,7 @@ export const googleAuth = async (req, res) => {
                 email
             })
         }
-       let token = await genToken(user._id) 
+       let token = await genToken(user._id)  
        // res.cookie() in Express.js is used to send a cookie from the backend to the user's browser.
        res.cookie("token", token, {
         httpOnly:true,
@@ -36,6 +36,7 @@ export const googleAuth = async (req, res) => {
 //         return res.status(500).json({message:`Logout error : ${error}`})
 //     }
 // }
+
 
 export const logOut = async (req, res) => {
     try {

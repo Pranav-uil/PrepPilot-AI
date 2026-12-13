@@ -11,18 +11,18 @@ import paymentRouter from "./routes/payment.route.js"
 
 const app = express()
 
-// app.use(cors({
-//    origin: [
-//     "http://localhost:5173",
-//     "https://preppilot-ai-1client.onrender.com"
-//   ],
-//     credentials: true
-// }))
-
 app.use(cors({
-   origin: "https://preppilot-ai-1client.onrender.com",
+   origin: [
+    "http://localhost:5173",
+    "https://preppilot-ai-1client.onrender.com"
+  ],
     credentials: true
 }))
+
+// app.use(cors({
+//    origin: "https://preppilot-ai-1client.onrender.com",
+//     credentials: true
+// }))
 
 app.use(express.json())
 
