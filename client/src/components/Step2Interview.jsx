@@ -21,14 +21,6 @@
 //   ↓
 // Finish
 
-
-
-
-
-
-
-
-
 import React, { useState, useRef, useEffect } from 'react'
 // femaleVideo is a JavaScript variable containing the video URL or imported video path.
 import maleVideo from "../assets/videos/male-ai.mp4"
